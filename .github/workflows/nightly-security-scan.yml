@@ -40,17 +40,50 @@ jobs:
           output-format: sarif
           cache-db: true
 
+      # The scan step above occasionally fails to even run grype, due to
+      # transient network/CDN issues installing the grype binary from
+      # GitHub releases (not a real vulnerability finding). Detect that
+      # case (failure with no SARIF produced) and retry once before giving
+      # up, so a one-off blip doesn't require a manual re-run.
+      - name: Retry scan ${{ matrix.image }}:${{ matrix.tag }} with Grype (transient failure)
+        id: scan_retry
+        if: steps.scan.outcome == 'failure' && steps.scan.outputs.sarif == ''
+        continue-on-error: true
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6.5.1
+        with:
+          image: ${{ matrix.image }}:${{ matrix.tag }}
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: sarif
+          cache-db: true
+
+      - name: Resolve scan result
+        id: result
+        if: always()
+        run: |
+          if [ -n "${{ steps.scan.outputs.sarif }}" ]; then
+            echo "sarif=${{ steps.scan.outputs.sarif }}" >> "$GITHUB_OUTPUT"
+            echo "outcome=${{ steps.scan.outcome }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "sarif=${{ steps.scan_retry.outputs.sarif }}" >> "$GITHUB_OUTPUT"
+            echo "outcome=${{ steps.scan_retry.outcome }}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upload SARIF report
-        if: always() && steps.scan.outputs.sarif != ''
+        if: always() && steps.result.outputs.sarif != ''
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          sarif_file: ${{ steps.scan.outputs.sarif }}
+          sarif_file: ${{ steps.result.outputs.sarif }}
           category: grype-${{ matrix.name }}
 
       - name: Summarize result
         if: always()
         run: |
-          if [ "${{ steps.scan.outcome }}" = "failure" ]; then
+          if [ -z "${{ steps.result.outputs.sarif }}" ]; then
+            echo "### :warning: ${{ matrix.image }}:${{ matrix.tag }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "Grype failed to run (install/infra error) even after a retry. This is not a vulnerability finding - check the job log and re-run." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${{ steps.result.outputs.outcome }}" = "failure" ]; then
             echo "### :rotating_light: ${{ matrix.image }}:${{ matrix.tag }}" >> "$GITHUB_STEP_SUMMARY"
             echo "Grype found fixable vulnerabilities at **high** severity or above. See the Security tab (category \`grype-${{ matrix.name }}\`) for details." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -59,7 +92,11 @@ jobs:
           fi
 
       - name: Fail job if high or critical vulnerabilities were found
-        if: steps.scan.outcome == 'failure'
+        if: steps.result.outputs.outcome == 'failure' || steps.result.outputs.sarif == ''
         run: |
-          echo "Grype scan failed for ${{ matrix.image }}:${{ matrix.tag }} (high or critical, fixable vulnerabilities present)." >&2
+          if [ -z "${{ steps.result.outputs.sarif }}" ]; then
+            echo "Grype failed to run for ${{ matrix.image }}:${{ matrix.tag }} (install/infra error, not a vulnerability finding)." >&2
+          else
+            echo "Grype scan failed for ${{ matrix.image }}:${{ matrix.tag }} (high or critical, fixable vulnerabilities present)." >&2
+          fi
           exit 1
