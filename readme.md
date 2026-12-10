@@ -483,7 +483,7 @@ kubectl -n dm-sql get secret dm-sql-api-key -o jsonpath='{.data.CONTROL_PLANE_AP
 helm upgrade --install dm-sql deploy/helm/dm-sql-to-falkordb --namespace dm-sql --set controlPlane.existingApiKeySecret=dm-sql-api-key
 ```
 
-- Both images run as numeric non-root users (control plane `10001`, runner `10002`). The control-plane image is distroless and runs with a read-only root filesystem.
+- Both images run as numeric non-root users (control plane `10001`, runner `10002`). The control-plane image uses Debian bookworm-slim with security upgrades applied at build time, only required runtime packages installed, and setuid/setgid permission bits removed. The chart runs it with a read-only root filesystem.
 - Pods drop all capabilities, disallow privilege escalation and use the `RuntimeDefault` seccomp profile. Runner pod settings come from `kubernetesRunner.podSecurityContext`, `kubernetesRunner.securityContext` and `kubernetesRunner.resources`.
 - Runner pods use a dedicated service account (`<release>-runner`) that has no RBAC and no mounted token. Set `kubernetesRunner.serviceAccountName` to use your own account instead, for example one carrying cloud workload-identity annotations.
 - Protect the API with `controlPlane.existingApiKeySecret` (preferred) or `controlPlane.apiKey`. The API is unauthenticated without one.
