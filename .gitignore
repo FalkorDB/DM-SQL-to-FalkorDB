@@ -6,6 +6,8 @@
 # Node
 **/node_modules/
 **/dist/
+**/test-results/
+**/playwright-report/
 
 # Control-plane runtime
 control-plane/data/

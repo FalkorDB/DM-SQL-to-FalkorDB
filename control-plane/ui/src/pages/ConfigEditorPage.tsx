@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import '@falkordb/canvas'
+import type { CanvasDimension, Data as CanvasGraphData, FalkorDBCanvas } from '@falkordb/canvas'
 
 import CodeMirror from '@uiw/react-codemirror'
 import { json } from '@codemirror/lang-json'
@@ -9,36 +10,10 @@ import { oneDark } from '@codemirror/theme-one-dark'
 import { EditorView, placeholder } from '@codemirror/view'
 
 import { api } from '../lib/api'
-import type { CanvasLink, CanvasNode, ToolSummary } from '../lib/types'
+import type { ToolSummary } from '../lib/types'
 
 type ConfigSyntax = 'auto' | 'yaml' | 'json'
 type ViewerTab = 'config' | 'schema' | 'template' | 'canvas'
-type CanvasGraphData = { nodes: CanvasNode[]; links: CanvasLink[] }
-type CanvasDimension = '2d' | '3d'
-type FalkorDBCanvasElement = HTMLElement & {
-  setData: (data: CanvasGraphData) => void
-  setConfig: (config: {
-    backgroundColor?: string
-    foregroundColor?: string
-    dimension?: CanvasDimension
-    captionsKeys?: [string, boolean][]
-    showPropertyKeyPrefix?: boolean
-    nodeStyle?: { fontSize?: number }
-    linkStyle?: { fontSize?: number }
-    eventHandlers?: {
-      onNodeClick?: (node: unknown, event: MouseEvent) => void
-      onNodeRightClick?: (node: unknown, event: MouseEvent) => void
-      onLinkClick?: (link: unknown, event: MouseEvent) => void
-      onLinkRightClick?: (link: unknown, event: MouseEvent) => void
-      onBackgroundClick?: (event: MouseEvent) => void
-      onBackgroundRightClick?: (event: MouseEvent) => void
-      onDimensionChange?: (dimension: CanvasDimension) => void
-    }
-  }) => void
-  setDimension?: (dimension: CanvasDimension) => Promise<void>
-  getDimension?: () => CanvasDimension
-  zoomToFit?: (paddingMultiplier?: number) => void
-}
 type MappingPropertySpec = { name: string; column?: string | null; graphType?: string | null }
 type MatchOnSpec = { column?: string | null; property?: string | null; graphType?: string | null }
 type NodePropertyView = {
@@ -273,7 +248,7 @@ export default function ConfigEditorPage() {
   )
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const canvasRef = useRef<FalkorDBCanvasElement | null>(null)
+  const canvasRef = useRef<FalkorDBCanvas | null>(null)
   const canvasPopupRef = useRef<HTMLDivElement | null>(null)
   const nav = useNavigate()
 
@@ -370,7 +345,6 @@ export default function ConfigEditorPage() {
       captionsKeys: [['node_label', false], ['mapping_name', false]],
       showPropertyKeyPrefix: false,
       nodeStyle: { fontSize: 5 },
-      linkStyle: { fontSize: 3 },
       eventHandlers: {
         onNodeClick: (node, event) => {
           openNodePopup(node, event)
