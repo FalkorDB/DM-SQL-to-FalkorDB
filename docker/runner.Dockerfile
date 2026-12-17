@@ -45,14 +45,19 @@ RUN set -eux; \
     mv "${IC_DIR}" /opt/oracle/instantclient; \
     ls /opt/oracle/instantclient/libclntsh.so*
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:bookworm-slim AS runtime-base
 
 # libaio1 is required by Oracle Instant Client. Nothing else is installed: the runner
 # only needs glibc, CA certificates and the migration binaries.
+# Require the CVE-2026-150246 shadow fix even when a mirror serves older packages.
 RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ca-certificates libaio1 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login)" ge '1:4.13.1+dfsg1-0+deb12u1' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge '1:4.13.1+dfsg1-0+deb12u1' \
     && rm -rf /var/lib/apt/lists/*
+
+FROM runtime-base AS runtime
 
 COPY --from=oracle-instantclient --chown=0:0 /opt/oracle/instantclient /opt/oracle/instantclient
 RUN echo /opt/oracle/instantclient > /etc/ld.so.conf.d/oracle-instantclient.conf \

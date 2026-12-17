@@ -37,12 +37,12 @@ RUN set -eu; \
 #     security fixes. GOTOOLCHAIN=local makes the build fail instead of
 #     silently downloading a different toolchain if the kubectl release
 #     requires a newer one.
-#   - golang.org/x/net v0.62.0 itself requires golang.org/x/text >= v0.43.0, so
+#   - golang.org/x/net v0.64.0 itself requires golang.org/x/text >= v0.44.0, so
 #     the two module pins must be bumped together.
-FROM golang:1.26.11-bookworm AS kubectl-build
+FROM golang:1.26.12-bookworm AS kubectl-build
 ARG KUBECTL_VERSION=v1.36.6
-ARG GOLANG_X_NET_VERSION=v0.62.0
-ARG GOLANG_X_TEXT_VERSION=v0.43.0
+ARG GOLANG_X_NET_VERSION=v0.64.0
+ARG GOLANG_X_TEXT_VERSION=v0.44.0
 WORKDIR /src
 RUN git clone --depth 1 --branch "${KUBECTL_VERSION}" https://github.com/kubernetes/kubernetes.git .
 # The Kubernetes repository ships a go.work file; workspace mode does not allow
@@ -59,10 +59,13 @@ RUN go get "golang.org/x/net@${GOLANG_X_NET_VERSION}" "golang.org/x/text@${GOLAN
 # Keep installed packages minimal and strip setuid/setgid bits; the application
 # still runs with a numeric non-root UID/GID and root-owned binaries/assets.
 FROM debian:bookworm-slim AS runtime-base
+# Fail closed if the selected mirror lacks the glibc or CVE-2026-150246 shadow fixes.
 RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ca-certificates tzdata libgcc-s1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge '2.36-9+deb12u15' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login)" ge '1:4.13.1+dfsg1-0+deb12u1' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge '1:4.13.1+dfsg1-0+deb12u1' \
     && rm -rf /var/lib/apt/lists/* \
     && find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 
